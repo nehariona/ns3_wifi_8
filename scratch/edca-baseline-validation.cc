@@ -15,9 +15,9 @@
  *   - N should preferably be divisible by 4
  *   - STAs uniformly distributed over a disc around the AP
  *   - Equal aggregate offered load per AC
- *   - Fixed 802.11a PHY rate:
- *       54 Mbps data
- *       24 Mbps control
+ *   - Fixed Wi-Fi 8 PHY stand-in (802.11be/EHT PHY, 20 MHz, 1 SS, 0.8 us GI):
+ *       EhtMcs13 (172.1 Mbps) data
+ *       24 Mbps (OfdmRate24Mbps) control
  *   - Friis propagation only
  *   - FlowMonitor for per-AC application TX/RX, PDR, delay, jitter, loss
  *   - MAC retransmissions counted from IEEE 802.11 Retry bit
@@ -72,6 +72,12 @@
 #include <string>
 
 using namespace ns3;
+
+// Wi-Fi 8 (IEEE 802.11bn / UHR) PHY stand-in. ns-3 has no UHR PHY, so the 802.11be (EHT) PHY is
+// used: UHR-MCS 0-13 use the same modulation/coding as EHT-MCS 0-13. EhtMcs13 = 4096-QAM 5/6.
+// 20 MHz, 1 spatial stream, 0.8 us GI -> 172.1 Mbit/s (UHR-MCS 13 rate table, 20 MHz column, as
+// given in the Wikipedia Wi-Fi 8 article citing IEEE P802.11bn/D2.0 cl. 38.5; verify vs the draft).
+constexpr double kPhyDataRateMbps = 172.1;
 
 NS_LOG_COMPONENT_DEFINE("EdcaBaselineValidation");
 
@@ -573,16 +579,20 @@ main(int argc, char* argv[])
     WifiHelper wifi;
 
     /*
-     * 802.11a PHY.
+     * 802.11be (EHT) PHY as the closest ns-3 model of Wi-Fi 8 (802.11bn / UHR).
      */
-    wifi.SetStandard(WIFI_STANDARD_80211a);
+    wifi.SetStandard(WIFI_STANDARD_80211be);
+
+    // Shortest HE/EHT guard interval (0.8 us); ns-3's default is 3.2 us. Must be set before
+    // wifi.Install() because the HeConfiguration objects are created at install time.
+    Config::SetDefault("ns3::HeConfiguration::GuardInterval", TimeValue(NanoSeconds(800)));
 
     /*
      * Fixed-rate PHY.
      */
     wifi.SetRemoteStationManager("ns3::ConstantRateWifiManager",
                                  "DataMode",
-                                 StringValue("OfdmRate54Mbps"),
+                                 StringValue("EhtMcs13"),
                                  "ControlMode",
                                  StringValue("OfdmRate24Mbps"));
 
@@ -1138,7 +1148,7 @@ main(int argc, char* argv[])
 
         csv << "EDCA," << kAcGroups[g].label << ',' << numStations << ',' << stationsPerAc << ','
             << bssRadius << ',' << offeredLoadMbps << ',' << perStationLoadMbps << ','
-            << perAcLoadMbps << ',' << payloadSize << ',' << 54 << ',' << 24 << ','
+            << perAcLoadMbps << ',' << payloadSize << ',' << kPhyDataRateMbps << ',' << 24 << ','
             << simulationTime << ',' << warmupTime << ',' << drainTime << ',' << rngSeed << ','
             << rngRun << ',' << throughputMbps << ',' << payloadGoodputMbps << ',' << pdr << ','
             << packetLossRate << ',' << meanDelayMs << ',' << meanJitterMs << ','
