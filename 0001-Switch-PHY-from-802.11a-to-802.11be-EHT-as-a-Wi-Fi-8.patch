@@ -1,0 +1,432 @@
+From ab6eb689c5858100e0ea51fc0294cd3d5327e664 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 18:28:48 +0000
+Subject: [PATCH] Switch PHY from 802.11a to 802.11be/EHT as a Wi-Fi 8
+ (802.11bn UHR) stand-in
+
+ns-3 has no UHR PHY. UHR-MCS 0-13 share modulation/coding with EHT-MCS 0-13,
+so 802.11be is the closest available model.
+
+All simulators in scratch/ (edca-*, pedca-*, pedca_txop):
+- SetStandard: WIFI_STANDARD_80211a -> WIFI_STANDARD_80211be
+  (pedca_txop.cc: WIFI_STANDARD_80211ax -> WIFI_STANDARD_80211be)
+- DataMode: OfdmRate54Mbps (HeMcs5 in pedca_txop) -> EhtMcs13
+  (4096-QAM 5/6; 20 MHz, 1 SS, 0.8 us GI = 172.1 Mbit/s)
+- HeConfiguration::GuardInterval default 3200 ns -> 800 ns
+- CSV phyDataRateMbps was hardcoded to 54; now kPhyDataRateMbps = 172.1
+- ControlMode (OfdmRate24Mbps), channel {36, 20, BAND_5GHZ, 0} and Friis
+  5.18 GHz are unchanged.
+
+P-EDCA DS-CTS is always sent as a non-HT 6 Mb/s duplicate PPDU, so its timing
+(97 us window, 800 ns same-content combining) is independent of the data PHY.
+---
+ scratch/edca-baseline-validation.cc           | 24 +++++++++++++------
+ scratch/edca-ratio-validation.cc              | 16 ++++++++++---
+ scratch/pedca-final.cc                        | 16 ++++++++++---
+ scratch/pedca-ratio-sweep.cc                  | 16 ++++++++++---
+ .../pedca-ratio-validation-poisson-burst.cc   | 16 ++++++++++---
+ scratch/pedca-ratio-validation.cc             | 16 ++++++++++---
+ scratch/pedca-txop-ratio-sweep.cc             | 16 ++++++++++---
+ scratch/pedca-validation-poisson.cc           | 16 ++++++++++---
+ scratch/pedca_txop.cc                         |  5 ++--
+ 9 files changed, 111 insertions(+), 30 deletions(-)
+
+diff --git a/scratch/edca-baseline-validation.cc b/scratch/edca-baseline-validation.cc
+index cf71410..88349fe 100644
+--- a/scratch/edca-baseline-validation.cc
++++ b/scratch/edca-baseline-validation.cc
+@@ -15,9 +15,9 @@
+  *   - N should preferably be divisible by 4
+  *   - STAs uniformly distributed over a disc around the AP
+  *   - Equal aggregate offered load per AC
+- *   - Fixed 802.11a PHY rate:
+- *       54 Mbps data
+- *       24 Mbps control
++ *   - Fixed Wi-Fi 8 PHY stand-in (802.11be/EHT PHY, 20 MHz, 1 SS, 0.8 us GI):
++ *       EhtMcs13 (172.1 Mbps) data
++ *       24 Mbps (OfdmRate24Mbps) control
+  *   - Friis propagation only
+  *   - FlowMonitor for per-AC application TX/RX, PDR, delay, jitter, loss
+  *   - MAC retransmissions counted from IEEE 802.11 Retry bit
+@@ -73,6 +73,12 @@
+ 
+ using namespace ns3;
+ 
++// Wi-Fi 8 (IEEE 802.11bn / UHR) PHY stand-in. ns-3 has no UHR PHY, so the 802.11be (EHT) PHY is
++// used: UHR-MCS 0-13 use the same modulation/coding as EHT-MCS 0-13. EhtMcs13 = 4096-QAM 5/6.
++// 20 MHz, 1 spatial stream, 0.8 us GI -> 172.1 Mbit/s (UHR-MCS 13 rate table, 20 MHz column, as
++// given in the Wikipedia Wi-Fi 8 article citing IEEE P802.11bn/D2.0 cl. 38.5; verify vs the draft).
++constexpr double kPhyDataRateMbps = 172.1;
++
+ NS_LOG_COMPONENT_DEFINE("EdcaBaselineValidation");
+ 
+ /*
+@@ -573,16 +579,20 @@ main(int argc, char* argv[])
+     WifiHelper wifi;
+ 
+     /*
+-     * 802.11a PHY.
++     * 802.11be (EHT) PHY as the closest ns-3 model of Wi-Fi 8 (802.11bn / UHR).
+      */
+-    wifi.SetStandard(WIFI_STANDARD_80211a);
++    wifi.SetStandard(WIFI_STANDARD_80211be);
++
++    // Shortest HE/EHT guard interval (0.8 us); ns-3's default is 3.2 us. Must be set before
++    // wifi.Install() because the HeConfiguration objects are created at install time.
++    Config::SetDefault("ns3::HeConfiguration::GuardInterval", TimeValue(NanoSeconds(800)));
+ 
+     /*
+      * Fixed-rate PHY.
+      */
+     wifi.SetRemoteStationManager("ns3::ConstantRateWifiManager",
+                                  "DataMode",
+-                                 StringValue("OfdmRate54Mbps"),
++                                 StringValue("EhtMcs13"),
+                                  "ControlMode",
+                                  StringValue("OfdmRate24Mbps"));
+ 
+@@ -1138,7 +1148,7 @@ main(int argc, char* argv[])
+ 
+         csv << "EDCA," << kAcGroups[g].label << ',' << numStations << ',' << stationsPerAc << ','
+             << bssRadius << ',' << offeredLoadMbps << ',' << perStationLoadMbps << ','
+-            << perAcLoadMbps << ',' << payloadSize << ',' << 54 << ',' << 24 << ','
++            << perAcLoadMbps << ',' << payloadSize << ',' << kPhyDataRateMbps << ',' << 24 << ','
+             << simulationTime << ',' << warmupTime << ',' << drainTime << ',' << rngSeed << ','
+             << rngRun << ',' << throughputMbps << ',' << payloadGoodputMbps << ',' << pdr << ','
+             << packetLossRate << ',' << meanDelayMs << ',' << meanJitterMs << ','
+diff --git a/scratch/edca-ratio-validation.cc b/scratch/edca-ratio-validation.cc
+index fd36e12..7abd883 100644
+--- a/scratch/edca-ratio-validation.cc
++++ b/scratch/edca-ratio-validation.cc
+@@ -71,6 +71,12 @@
+ 
+ using namespace ns3;
+ 
++// Wi-Fi 8 (IEEE 802.11bn / UHR) PHY stand-in. ns-3 has no UHR PHY, so the 802.11be (EHT) PHY is
++// used: UHR-MCS 0-13 use the same modulation/coding as EHT-MCS 0-13. EhtMcs13 = 4096-QAM 5/6.
++// 20 MHz, 1 spatial stream, 0.8 us GI -> 172.1 Mbit/s (UHR-MCS 13 rate table, 20 MHz column, as
++// given in the Wikipedia Wi-Fi 8 article citing IEEE P802.11bn/D2.0 cl. 38.5; verify vs the draft).
++constexpr double kPhyDataRateMbps = 172.1;
++
+ NS_LOG_COMPONENT_DEFINE("EdcaRatioValidation");
+ 
+ /*
+@@ -489,12 +495,16 @@ main(int argc, char* argv[])
+ 
+     WifiHelper wifi;
+ 
+-    wifi.SetStandard(WIFI_STANDARD_80211a);
++    wifi.SetStandard(WIFI_STANDARD_80211be);
++
++    // Shortest HE/EHT guard interval (0.8 us); ns-3's default is 3.2 us. Must be set before
++    // wifi.Install() because the HeConfiguration objects are created at install time.
++    Config::SetDefault("ns3::HeConfiguration::GuardInterval", TimeValue(NanoSeconds(800)));
+ 
+     wifi.SetRemoteStationManager(
+         "ns3::ConstantRateWifiManager",
+         "DataMode",
+-        StringValue("OfdmRate54Mbps"),
++        StringValue("EhtMcs13"),
+         "ControlMode",
+         StringValue("OfdmRate24Mbps"));
+ 
+@@ -960,7 +970,7 @@ main(int argc, char* argv[])
+             << stationsPerAc[g] << ',' << bssRadius << ','
+             << (perStationLoadFixed ? "perStation" : "perAc") << ','
+             << perStationLoadMbps[g] << ',' << actualPerAcLoadMbps[g] << ','
+-            << payloadSize << ',' << 54 << ',' << 24 << ',' << simulationTime << ','
++            << payloadSize << ',' << kPhyDataRateMbps << ',' << 24 << ',' << simulationTime << ','
+             << warmupTime << ',' << drainTime << ',' << rngSeed << ',' << rngRun << ','
+             << throughputMbps << ',' << payloadGoodputMbps << ',' << pdr << ','
+             << packetLossRate << ',' << meanDelayMs << ',' << meanJitterMs << ','
+diff --git a/scratch/pedca-final.cc b/scratch/pedca-final.cc
+index 8bbecb0..e3ec3f2 100644
+--- a/scratch/pedca-final.cc
++++ b/scratch/pedca-final.cc
+@@ -104,6 +104,12 @@
+ 
+ using namespace ns3;
+ 
++// Wi-Fi 8 (IEEE 802.11bn / UHR) PHY stand-in. ns-3 has no UHR PHY, so the 802.11be (EHT) PHY is
++// used: UHR-MCS 0-13 use the same modulation/coding as EHT-MCS 0-13. EhtMcs13 = 4096-QAM 5/6.
++// 20 MHz, 1 spatial stream, 0.8 us GI -> 172.1 Mbit/s (UHR-MCS 13 rate table, 20 MHz column, as
++// given in the Wikipedia Wi-Fi 8 article citing IEEE P802.11bn/D2.0 cl. 38.5; verify vs the draft).
++constexpr double kPhyDataRateMbps = 172.1;
++
+ NS_LOG_COMPONENT_DEFINE("EdcaRatioValidation");
+ 
+ /*
+@@ -894,12 +900,16 @@ main(int argc, char* argv[])
+ 
+     WifiHelper wifi;
+ 
+-    wifi.SetStandard(WIFI_STANDARD_80211a);
++    wifi.SetStandard(WIFI_STANDARD_80211be);
++
++    // Shortest HE/EHT guard interval (0.8 us); ns-3's default is 3.2 us. Must be set before
++    // wifi.Install() because the HeConfiguration objects are created at install time.
++    Config::SetDefault("ns3::HeConfiguration::GuardInterval", TimeValue(NanoSeconds(800)));
+ 
+     wifi.SetRemoteStationManager(
+         "ns3::ConstantRateWifiManager",
+         "DataMode",
+-        StringValue("OfdmRate54Mbps"),
++        StringValue("EhtMcs13"),
+         "ControlMode",
+         StringValue("OfdmRate24Mbps"));
+ 
+@@ -1613,7 +1623,7 @@ main(int argc, char* argv[])
+             << (poissonBurst ? burstOffMean : 0.0) << ',' << (preserveMeanLoad ? 1 : 0) << ','
+             << perStationLoadMbps[g] * peakFactor << ','
+             << actualPerAcLoadMbps[g] * peakFactor * dutyCycle << ','
+-            << payloadSize << ',' << 54 << ',' << 24 << ',' << simulationTime << ','
++            << payloadSize << ',' << kPhyDataRateMbps << ',' << 24 << ',' << simulationTime << ','
+             << warmupTime << ',' << drainTime << ',' << rngSeed << ',' << rngRun << ','
+             << pedcaQsrcThreshold << ',' << pedcaPsrcThreshold << ',' << pedcaDsAifsn << ','
+             << pedcaCwDs << ',' << pedcaStage2Aifsn << ',' << pedcaStage2CwMin << ','
+diff --git a/scratch/pedca-ratio-sweep.cc b/scratch/pedca-ratio-sweep.cc
+index 161a6b0..1a24c4b 100644
+--- a/scratch/pedca-ratio-sweep.cc
++++ b/scratch/pedca-ratio-sweep.cc
+@@ -82,6 +82,12 @@
+ 
+ using namespace ns3;
+ 
++// Wi-Fi 8 (IEEE 802.11bn / UHR) PHY stand-in. ns-3 has no UHR PHY, so the 802.11be (EHT) PHY is
++// used: UHR-MCS 0-13 use the same modulation/coding as EHT-MCS 0-13. EhtMcs13 = 4096-QAM 5/6.
++// 20 MHz, 1 spatial stream, 0.8 us GI -> 172.1 Mbit/s (UHR-MCS 13 rate table, 20 MHz column, as
++// given in the Wikipedia Wi-Fi 8 article citing IEEE P802.11bn/D2.0 cl. 38.5; verify vs the draft).
++constexpr double kPhyDataRateMbps = 172.1;
++
+ NS_LOG_COMPONENT_DEFINE("EdcaRatioValidation");
+ 
+ /*
+@@ -727,12 +733,16 @@ main(int argc, char* argv[])
+ 
+     WifiHelper wifi;
+ 
+-    wifi.SetStandard(WIFI_STANDARD_80211a);
++    wifi.SetStandard(WIFI_STANDARD_80211be);
++
++    // Shortest HE/EHT guard interval (0.8 us); ns-3's default is 3.2 us. Must be set before
++    // wifi.Install() because the HeConfiguration objects are created at install time.
++    Config::SetDefault("ns3::HeConfiguration::GuardInterval", TimeValue(NanoSeconds(800)));
+ 
+     wifi.SetRemoteStationManager(
+         "ns3::ConstantRateWifiManager",
+         "DataMode",
+-        StringValue("OfdmRate54Mbps"),
++        StringValue("EhtMcs13"),
+         "ControlMode",
+         StringValue("OfdmRate24Mbps"));
+ 
+@@ -1377,7 +1387,7 @@ main(int argc, char* argv[])
+             << ',' << pedcaAdoptionRatio << ',' << stationsPerAc[g] << ',' << bssRadius
+             << ',' << (perStationLoadFixed ? "perStation" : "perAc") << ','
+             << perStationLoadMbps[g] << ',' << actualPerAcLoadMbps[g] << ','
+-            << payloadSize << ',' << 54 << ',' << 24 << ',' << simulationTime << ','
++            << payloadSize << ',' << kPhyDataRateMbps << ',' << 24 << ',' << simulationTime << ','
+             << warmupTime << ',' << drainTime << ',' << rngSeed << ',' << rngRun << ','
+             << pedcaQsrcThreshold << ',' << pedcaPsrcThreshold << ',' << pedcaDsAifsn << ','
+             << pedcaCwDs << ',' << pedcaStage2Aifsn << ',' << pedcaStage2CwMin << ','
+diff --git a/scratch/pedca-ratio-validation-poisson-burst.cc b/scratch/pedca-ratio-validation-poisson-burst.cc
+index a4820e5..79cc6e2 100644
+--- a/scratch/pedca-ratio-validation-poisson-burst.cc
++++ b/scratch/pedca-ratio-validation-poisson-burst.cc
+@@ -82,6 +82,12 @@
+ 
+ using namespace ns3;
+ 
++// Wi-Fi 8 (IEEE 802.11bn / UHR) PHY stand-in. ns-3 has no UHR PHY, so the 802.11be (EHT) PHY is
++// used: UHR-MCS 0-13 use the same modulation/coding as EHT-MCS 0-13. EhtMcs13 = 4096-QAM 5/6.
++// 20 MHz, 1 spatial stream, 0.8 us GI -> 172.1 Mbit/s (UHR-MCS 13 rate table, 20 MHz column, as
++// given in the Wikipedia Wi-Fi 8 article citing IEEE P802.11bn/D2.0 cl. 38.5; verify vs the draft).
++constexpr double kPhyDataRateMbps = 172.1;
++
+ NS_LOG_COMPONENT_DEFINE("EdcaRatioValidation");
+ 
+ /*
+@@ -674,12 +680,16 @@ main(int argc, char* argv[])
+ 
+     WifiHelper wifi;
+ 
+-    wifi.SetStandard(WIFI_STANDARD_80211a);
++    wifi.SetStandard(WIFI_STANDARD_80211be);
++
++    // Shortest HE/EHT guard interval (0.8 us); ns-3's default is 3.2 us. Must be set before
++    // wifi.Install() because the HeConfiguration objects are created at install time.
++    Config::SetDefault("ns3::HeConfiguration::GuardInterval", TimeValue(NanoSeconds(800)));
+ 
+     wifi.SetRemoteStationManager(
+         "ns3::ConstantRateWifiManager",
+         "DataMode",
+-        StringValue("OfdmRate54Mbps"),
++        StringValue("EhtMcs13"),
+         "ControlMode",
+         StringValue("OfdmRate24Mbps"));
+ 
+@@ -1300,7 +1310,7 @@ main(int argc, char* argv[])
+             << ',' << pedcaAdoptionRatio << ',' << stationsPerAc[g] << ',' << bssRadius
+             << ',' << (perStationLoadFixed ? "perStation" : "perAc") << ','
+             << perStationLoadMbps[g] << ',' << actualPerAcLoadMbps[g] << ','
+-            << payloadSize << ',' << 54 << ',' << 24 << ',' << simulationTime << ','
++            << payloadSize << ',' << kPhyDataRateMbps << ',' << 24 << ',' << simulationTime << ','
+             << warmupTime << ',' << drainTime << ',' << rngSeed << ',' << rngRun << ','
+             << pedcaQsrcThreshold << ',' << pedcaPsrcThreshold << ',' << pedcaDsAifsn << ','
+             << pedcaCwDs << ',' << pedcaStage2Aifsn << ',' << pedcaStage2CwMin << ','
+diff --git a/scratch/pedca-ratio-validation.cc b/scratch/pedca-ratio-validation.cc
+index c990a82..74cafef 100644
+--- a/scratch/pedca-ratio-validation.cc
++++ b/scratch/pedca-ratio-validation.cc
+@@ -82,6 +82,12 @@
+ 
+ using namespace ns3;
+ 
++// Wi-Fi 8 (IEEE 802.11bn / UHR) PHY stand-in. ns-3 has no UHR PHY, so the 802.11be (EHT) PHY is
++// used: UHR-MCS 0-13 use the same modulation/coding as EHT-MCS 0-13. EhtMcs13 = 4096-QAM 5/6.
++// 20 MHz, 1 spatial stream, 0.8 us GI -> 172.1 Mbit/s (UHR-MCS 13 rate table, 20 MHz column, as
++// given in the Wikipedia Wi-Fi 8 article citing IEEE P802.11bn/D2.0 cl. 38.5; verify vs the draft).
++constexpr double kPhyDataRateMbps = 172.1;
++
+ NS_LOG_COMPONENT_DEFINE("EdcaRatioValidation");
+ 
+ /*
+@@ -727,12 +733,16 @@ main(int argc, char* argv[])
+ 
+     WifiHelper wifi;
+ 
+-    wifi.SetStandard(WIFI_STANDARD_80211a);
++    wifi.SetStandard(WIFI_STANDARD_80211be);
++
++    // Shortest HE/EHT guard interval (0.8 us); ns-3's default is 3.2 us. Must be set before
++    // wifi.Install() because the HeConfiguration objects are created at install time.
++    Config::SetDefault("ns3::HeConfiguration::GuardInterval", TimeValue(NanoSeconds(800)));
+ 
+     wifi.SetRemoteStationManager(
+         "ns3::ConstantRateWifiManager",
+         "DataMode",
+-        StringValue("OfdmRate54Mbps"),
++        StringValue("EhtMcs13"),
+         "ControlMode",
+         StringValue("OfdmRate24Mbps"));
+ 
+@@ -1377,7 +1387,7 @@ main(int argc, char* argv[])
+             << ',' << pedcaAdoptionRatio << ',' << stationsPerAc[g] << ',' << bssRadius
+             << ',' << (perStationLoadFixed ? "perStation" : "perAc") << ','
+             << perStationLoadMbps[g] << ',' << actualPerAcLoadMbps[g] << ','
+-            << payloadSize << ',' << 54 << ',' << 24 << ',' << simulationTime << ','
++            << payloadSize << ',' << kPhyDataRateMbps << ',' << 24 << ',' << simulationTime << ','
+             << warmupTime << ',' << drainTime << ',' << rngSeed << ',' << rngRun << ','
+             << pedcaQsrcThreshold << ',' << pedcaPsrcThreshold << ',' << pedcaDsAifsn << ','
+             << pedcaCwDs << ',' << pedcaStage2Aifsn << ',' << pedcaStage2CwMin << ','
+diff --git a/scratch/pedca-txop-ratio-sweep.cc b/scratch/pedca-txop-ratio-sweep.cc
+index 2be8ad3..5c8d014 100644
+--- a/scratch/pedca-txop-ratio-sweep.cc
++++ b/scratch/pedca-txop-ratio-sweep.cc
+@@ -103,6 +103,12 @@
+ 
+ using namespace ns3;
+ 
++// Wi-Fi 8 (IEEE 802.11bn / UHR) PHY stand-in. ns-3 has no UHR PHY, so the 802.11be (EHT) PHY is
++// used: UHR-MCS 0-13 use the same modulation/coding as EHT-MCS 0-13. EhtMcs13 = 4096-QAM 5/6.
++// 20 MHz, 1 spatial stream, 0.8 us GI -> 172.1 Mbit/s (UHR-MCS 13 rate table, 20 MHz column, as
++// given in the Wikipedia Wi-Fi 8 article citing IEEE P802.11bn/D2.0 cl. 38.5; verify vs the draft).
++constexpr double kPhyDataRateMbps = 172.1;
++
+ NS_LOG_COMPONENT_DEFINE("EdcaRatioValidation");
+ 
+ /*
+@@ -893,12 +899,16 @@ main(int argc, char* argv[])
+ 
+     WifiHelper wifi;
+ 
+-    wifi.SetStandard(WIFI_STANDARD_80211a);
++    wifi.SetStandard(WIFI_STANDARD_80211be);
++
++    // Shortest HE/EHT guard interval (0.8 us); ns-3's default is 3.2 us. Must be set before
++    // wifi.Install() because the HeConfiguration objects are created at install time.
++    Config::SetDefault("ns3::HeConfiguration::GuardInterval", TimeValue(NanoSeconds(800)));
+ 
+     wifi.SetRemoteStationManager(
+         "ns3::ConstantRateWifiManager",
+         "DataMode",
+-        StringValue("OfdmRate54Mbps"),
++        StringValue("EhtMcs13"),
+         "ControlMode",
+         StringValue("OfdmRate24Mbps"));
+ 
+@@ -1596,7 +1606,7 @@ main(int argc, char* argv[])
+             << (poissonBurst ? burstOffMean : 0.0) << ',' << (preserveMeanLoad ? 1 : 0) << ','
+             << perStationLoadMbps[g] * peakFactor << ','
+             << actualPerAcLoadMbps[g] * peakFactor * dutyCycle << ','
+-            << payloadSize << ',' << 54 << ',' << 24 << ',' << simulationTime << ','
++            << payloadSize << ',' << kPhyDataRateMbps << ',' << 24 << ',' << simulationTime << ','
+             << warmupTime << ',' << drainTime << ',' << rngSeed << ',' << rngRun << ','
+             << pedcaQsrcThreshold << ',' << pedcaPsrcThreshold << ',' << pedcaDsAifsn << ','
+             << pedcaCwDs << ',' << pedcaStage2Aifsn << ',' << pedcaStage2CwMin << ','
+diff --git a/scratch/pedca-validation-poisson.cc b/scratch/pedca-validation-poisson.cc
+index e71a207..eb7d5f6 100644
+--- a/scratch/pedca-validation-poisson.cc
++++ b/scratch/pedca-validation-poisson.cc
+@@ -84,6 +84,12 @@
+ 
+ using namespace ns3;
+ 
++// Wi-Fi 8 (IEEE 802.11bn / UHR) PHY stand-in. ns-3 has no UHR PHY, so the 802.11be (EHT) PHY is
++// used: UHR-MCS 0-13 use the same modulation/coding as EHT-MCS 0-13. EhtMcs13 = 4096-QAM 5/6.
++// 20 MHz, 1 spatial stream, 0.8 us GI -> 172.1 Mbit/s (UHR-MCS 13 rate table, 20 MHz column, as
++// given in the Wikipedia Wi-Fi 8 article citing IEEE P802.11bn/D2.0 cl. 38.5; verify vs the draft).
++constexpr double kPhyDataRateMbps = 172.1;
++
+ NS_LOG_COMPONENT_DEFINE("EdcaRatioValidation");
+ 
+ /*
+@@ -802,12 +808,16 @@ main(int argc, char* argv[])
+ 
+     WifiHelper wifi;
+ 
+-    wifi.SetStandard(WIFI_STANDARD_80211a);
++    wifi.SetStandard(WIFI_STANDARD_80211be);
++
++    // Shortest HE/EHT guard interval (0.8 us); ns-3's default is 3.2 us. Must be set before
++    // wifi.Install() because the HeConfiguration objects are created at install time.
++    Config::SetDefault("ns3::HeConfiguration::GuardInterval", TimeValue(NanoSeconds(800)));
+ 
+     wifi.SetRemoteStationManager(
+         "ns3::ConstantRateWifiManager",
+         "DataMode",
+-        StringValue("OfdmRate54Mbps"),
++        StringValue("EhtMcs13"),
+         "ControlMode",
+         StringValue("OfdmRate24Mbps"));
+ 
+@@ -1398,7 +1408,7 @@ main(int argc, char* argv[])
+             << ',' << pedcaAdoptionRatio << ',' << stationsPerAc[g] << ',' << bssRadius
+             << ',' << (perStationLoadFixed ? "perStation" : "perAc") << ','
+             << perStationLoadMbps[g] << ',' << actualPerAcLoadMbps[g] << ','
+-            << payloadSize << ',' << 54 << ',' << 24 << ',' << simulationTime << ','
++            << payloadSize << ',' << kPhyDataRateMbps << ',' << 24 << ',' << simulationTime << ','
+             << warmupTime << ',' << drainTime << ',' << rngSeed << ',' << rngRun << ','
+             << pedcaQsrcThreshold << ',' << pedcaPsrcThreshold << ',' << pedcaDsAifsn << ','
+             << pedcaCwDs << ',' << pedcaStage2Aifsn << ',' << pedcaStage2CwMin << ','
+diff --git a/scratch/pedca_txop.cc b/scratch/pedca_txop.cc
+index 3fc3dba..df4e5fa 100644
+--- a/scratch/pedca_txop.cc
++++ b/scratch/pedca_txop.cc
+@@ -211,10 +211,11 @@ main(int argc, char* argv[])
+     NodeContainer ap(1), vo(nVo), be(nBe);
+ 
+     WifiHelper wifi;
+-    wifi.SetStandard(WIFI_STANDARD_80211ax);
++    wifi.SetStandard(WIFI_STANDARD_80211be);
++    Config::SetDefault("ns3::HeConfiguration::GuardInterval", TimeValue(NanoSeconds(800)));
+     wifi.SetRemoteStationManager("ns3::ConstantRateWifiManager",
+                                  "DataMode",
+-                                 StringValue("HeMcs5"),
++                                 StringValue("EhtMcs13"),
+                                  "ControlMode",
+                                  StringValue("OfdmRate24Mbps"));
+     YansWifiChannelHelper channel = YansWifiChannelHelper::Default();
+-- 
+2.43.0
+
