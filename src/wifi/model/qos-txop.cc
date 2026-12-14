@@ -557,17 +557,22 @@ QosTxop::PedcaStage2Lost(uint8_t linkId)
         // the DS-CTS sender already incremented PSRC when it sent the DS-CTS
         IncrementPsrc(linkId);
     }
+    // a packet that crossed the PSRC threshold is dropped instead of continuing in EDCA.
+    // This must be checked BEFORE UpdateFailedCw(), which may reset PSRC (QSRC wrap-around)
+    if (PedcaDropIfPsrcLimitReached(linkId))
+    {
+        NS_LOG_DEBUG("Dropped packet on link " << +linkId << " after PSRC reached its threshold");
+        return;
+    }
     // QSRC++ (and CW update, which ExitPedcaStage2() recomputes with the EDCA CWmin/CWmax)
     UpdateFailedCw(linkId);
-    NS_LOG_DEBUG("Lost P-EDCA contention on link " << +linkId << " round=" << link.pedcaRound
-                                                   << " role=" << (link.pedcaDsCtsSender ? "DS-CTS sender" : "receiver")
-                                                   << ": PSRC=" << GetPsrc(linkId)
-                                                   << " QSRC=" << GetStaRetryCount(linkId)
-                                                   << " cw=" << link.cw);
-
-    // a packet that crossed the PSRC threshold is dropped instead of continuing in EDCA
-    PedcaDropIfPsrcLimitReached(linkId);                                               
+    NS_LOG_DEBUG("Lost P-EDCA contention on link "
+                 << +linkId << " round=" << link.pedcaRound
+                 << " role=" << (link.pedcaDsCtsSender ? "DS-CTS sender" : "receiver")
+                 << ": PSRC=" << GetPsrc(linkId) << " QSRC=" << GetStaRetryCount(linkId)
+                 << " cw=" << link.cw);
 }
+
 bool
 QosTxop::PedcaDropIfPsrcLimitReached(uint8_t linkId)
 {
@@ -592,7 +597,9 @@ QosTxop::PedcaDropIfPsrcLimitReached(uint8_t linkId)
     // the next frame (if any) starts with fresh QSRC/PSRC/CW
     ResetCw(linkId);
     return true;
-}
+}                                       
+
+
 
 void
 QosTxop::ExitPedcaStage2(uint8_t linkId)

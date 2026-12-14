@@ -771,14 +771,13 @@ QosFrameExchangeManager::TransmissionFailed(bool forceCurrentCw)
         // The backoff procedure shall be invoked by an EDCAF when the transmission
         // of an MPDU in the initial PPDU of a TXOP fails (Sec. 10.22.2.2 of 802.11-2016)
         NS_LOG_DEBUG("TX of the initial frame of a TXOP failed: terminate TXOP");
-        if (!forceCurrentCw)
+        // P-EDCA: the P-EDCA RTS failed: a packet that crossed the PSRC threshold is dropped.
+        // Check BEFORE UpdateFailedCw(), which may reset PSRC (QSRC wrap-around)
+        const bool pedcaDropped =
+            wasPedcaStage2 && m_edca->PedcaDropIfPsrcLimitReached(m_linkId);
+        if (!pedcaDropped && !forceCurrentCw)
         {
             m_edca->UpdateFailedCw(m_linkId);
-        }
-        if (wasPedcaStage2)
-        {
-            // the P-EDCA RTS failed: a packet that crossed the PSRC threshold is dropped
-            m_edca->PedcaDropIfPsrcLimitReached(m_linkId);
         }
         NotifyChannelReleased(m_edca);
         m_edca = nullptr;
