@@ -1,0 +1,116 @@
+
+=============================================
+     P-EDCA ADOPTION-RATIO VALIDATION
+=============================================
+Scenario label:       exp1_100pct
+Total stations:       32
+AC_VO total / adopt:  20 stations, 100% P-EDCA
+Load policy:          fixed per-AC
+Traffic model:        poissonBurst (ON 1 s, OFF ~Exp(mean 2 s), duty cycle 0.333333, peak = 3 x nominal, mean = 1 x nominal)
+RngSeed:              1
+RngRun:               1
+
+P-EDCA parameters (AC_VO EDCAF, applied station-wide):
+  QSRC threshold:     3
+  PSRC threshold:     3
+  DS AIFSN / CW_DS:   2 / 0
+  Stage-2 AIFSN:      2
+  Stage-2 CWmin/max:  3 / 7
+  Stage-2 window:     computed (97 us with defaults)
+  AP P-EDCA:          yes
+  DS-CTS combining:   800 ns
+
+AC assignment (stations / nominal Mbps/STA / nominal AC Mbps; long-run mean = nominal x 1):
+  AC_BE : 4 stations, 2 Mbps/STA, 8 Mbps total
+  AC_BK : 4 stations, 2 Mbps/STA, 8 Mbps total
+  AC_VI : 4 stations, 2 Mbps/STA, 8 Mbps total
+  AC_VO_LEGACY : 0 stations, 0 Mbps/STA, 0 Mbps total
+  AC_VO_PEDCA : 20 stations, 0.4 Mbps/STA, 8 Mbps total
+=============================================
+
+
+=============================================
+     P-EDCA RATIO RESULTS - FOUR ACs + VO SPLIT
+=============================================
+
+--- AC_BE (4 STAs) ---
+  Offered load (this group): 8.000000 Mbps mean (6.000000 Mbps/STA while ON)
+  TX packets:           30090
+  RX packets:           30074
+  IP throughput:        8.436759 Mbps
+  Payload goodput:      8.212207 Mbps
+  PDR:                  99.946826 %
+  Packet loss rate:     0.053174 %
+  Mean delay:           2.051611 ms
+  Mean jitter:          0.825616 ms
+  MAC data attempts:    35856
+  MAC retransmissions:  5778
+  Delay p95/p99/p99.9:  9.400000 / 28.700000 / 59.400000 ms
+  DS-CTS transmissions: 0
+  Stage-2 RTS:          0
+
+--- AC_BK (4 STAs) ---
+  Offered load (this group): 8.000000 Mbps mean (6.000000 Mbps/STA while ON)
+  TX packets:           25165
+  RX packets:           20984
+  IP throughput:        5.886711 Mbps
+  Payload goodput:      5.730031 Mbps
+  PDR:                  83.385655 %
+  Packet loss rate:     16.614345 %
+  Mean delay:           216.294923 ms
+  Mean jitter:          1.473022 ms
+  MAC data attempts:    24729
+  MAC retransmissions:  3193
+  Delay p95/p99/p99.9:  499.500000 / 500.100000 / 503.600000 ms
+  DS-CTS transmissions: 0
+  Stage-2 RTS:          0
+
+--- AC_VI (4 STAs) ---
+  Offered load (this group): 8.000000 Mbps mean (6.000000 Mbps/STA while ON)
+  TX packets:           22953
+  RX packets:           22948
+  IP throughput:        6.437679 Mbps
+  Payload goodput:      6.266334 Mbps
+  PDR:                  99.978216 %
+  Packet loss rate:     0.021784 %
+  Mean delay:           0.546512 ms
+  Mean jitter:          0.448503 ms
+  MAC data attempts:    27422
+  MAC retransmissions:  4470
+  Delay p95/p99/p99.9:  1.900000 / 4.100000 / 8.300000 ms
+  DS-CTS transmissions: 0
+  Stage-2 RTS:          0
+
+--- AC_VO_LEGACY (0 STAs) ---
+  Offered load (this group): 0.000000 Mbps mean (0.000000 Mbps/STA while ON)
+  TX packets:           0
+  RX packets:           0
+  IP throughput:        0.000000 Mbps
+  Payload goodput:      0.000000 Mbps
+  PDR:                  0.000000 %
+  Packet loss rate:     0.000000 %
+  Mean delay:           nan ms
+  Mean jitter:          nan ms
+  MAC data attempts:    0
+  MAC retransmissions:  0
+  Delay p95/p99/p99.9:  nan / nan / nan ms
+  DS-CTS transmissions: 0
+  Stage-2 RTS:          0
+
+--- AC_VO_PEDCA (20 STAs) ---
+  Offered load (this group): 8.000000 Mbps mean (1.200000 Mbps/STA while ON)
+  TX packets:           30012
+  RX packets:           12928
+  IP throughput:        3.626735 Mbps
+  Payload goodput:      3.530206 Mbps
+  PDR:                  43.076103 %
+  Packet loss rate:     56.923897 %
+  Mean delay:           0.420625 ms
+  Mean jitter:          0.293592 ms
+  MAC data attempts:    32562
+  MAC retransmissions:  6059
+  Delay p95/p99/p99.9:  1.300000 / 2.600000 / 18.400000 ms
+  DS-CTS transmissions: 905
+  Stage-2 RTS:          419
+
+Results written to: pjt2_results/trial1/poissonBurst/raw/L8_D1_exp1_100pct_run1.csv

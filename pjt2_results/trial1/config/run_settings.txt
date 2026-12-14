@@ -1,0 +1,14 @@
+Experiment 1 settings
+date: Mon Dec 14 15:32:27 IST 2026
+ns-3 root: /Users/neharionaalice/Downloads/ns-3.48
+program: scratch/pedca-txop-ratio-sweep
+git commit: 997ccd7
+traffic: cbr poisson poissonBurst
+adoption: 0 100
+load per AC (Mbit/s): 8
+seeds: 1 2  runs per seed: 1  (replicate id = (seedIndex-1)*1 + run)
+sim/warmup/drain: 30/5/5  payload: 1024  radius: 5
+burst on/off mean/preserve: 1.0/2.0/1
+QSRC/PSRC: 3/3  DS AIFSN/CW: 2/0
+Stage2 AIFSN/CWmin/CWmax/window: 2/3/7/0
+AP P-EDCA: 1  same-content delay ns: 800  disableAmpdu arg: 0  extra: 

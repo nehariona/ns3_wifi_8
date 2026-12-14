@@ -1,0 +1,116 @@
+
+=============================================
+     P-EDCA ADOPTION-RATIO VALIDATION
+=============================================
+Scenario label:       exp1_100pct
+Total stations:       32
+AC_VO total / adopt:  20 stations, 100% P-EDCA
+Load policy:          fixed per-AC
+Traffic model:        poisson
+RngSeed:              1
+RngRun:               1
+
+P-EDCA parameters (AC_VO EDCAF, applied station-wide):
+  QSRC threshold:     3
+  PSRC threshold:     3
+  DS AIFSN / CW_DS:   2 / 0
+  Stage-2 AIFSN:      2
+  Stage-2 CWmin/max:  3 / 7
+  Stage-2 window:     computed (97 us with defaults)
+  AP P-EDCA:          yes
+  DS-CTS combining:   800 ns
+
+AC assignment (stations / nominal Mbps/STA / nominal AC Mbps; long-run mean = nominal x 1):
+  AC_BE : 4 stations, 2 Mbps/STA, 8 Mbps total
+  AC_BK : 4 stations, 2 Mbps/STA, 8 Mbps total
+  AC_VI : 4 stations, 2 Mbps/STA, 8 Mbps total
+  AC_VO_LEGACY : 0 stations, 0 Mbps/STA, 0 Mbps total
+  AC_VO_PEDCA : 20 stations, 0.4 Mbps/STA, 8 Mbps total
+=============================================
+
+
+=============================================
+     P-EDCA RATIO RESULTS - FOUR ACs + VO SPLIT
+=============================================
+
+--- AC_BE (4 STAs) ---
+  Offered load (this group): 8.000000 Mbps mean (2.000000 Mbps/STA while ON)
+  TX packets:           29599
+  RX packets:           29583
+  IP throughput:        8.299018 Mbps
+  Payload goodput:      8.078131 Mbps
+  PDR:                  99.945944 %
+  Packet loss rate:     0.054056 %
+  Mean delay:           2.174361 ms
+  Mean jitter:          1.366809 ms
+  MAC data attempts:    37706
+  MAC retransmissions:  8119
+  Delay p95/p99/p99.9:  7.900000 / 22.600000 / 98.000000 ms
+  DS-CTS transmissions: 0
+  Stage-2 RTS:          0
+
+--- AC_BK (4 STAs) ---
+  Offered load (this group): 8.000000 Mbps mean (2.000000 Mbps/STA while ON)
+  TX packets:           29319
+  RX packets:           27669
+  IP throughput:        7.762077 Mbps
+  Payload goodput:      7.555482 Mbps
+  PDR:                  94.372250 %
+  Packet loss rate:     5.627750 %
+  Mean delay:           241.088121 ms
+  Mean jitter:          3.860397 ms
+  MAC data attempts:    36785
+  MAC retransmissions:  8827
+  Delay p95/p99/p99.9:  489.000000 / 498.400000 / 501.400000 ms
+  DS-CTS transmissions: 0
+  Stage-2 RTS:          0
+
+--- AC_VI (4 STAs) ---
+  Offered load (this group): 8.000000 Mbps mean (2.000000 Mbps/STA while ON)
+  TX packets:           29322
+  RX packets:           29288
+  IP throughput:        8.216260 Mbps
+  Payload goodput:      7.997577 Mbps
+  PDR:                  99.884046 %
+  Packet loss rate:     0.115954 %
+  Mean delay:           0.596865 ms
+  Mean jitter:          0.510533 ms
+  MAC data attempts:    36228
+  MAC retransmissions:  6936
+  Delay p95/p99/p99.9:  2.000000 / 3.700000 / 7.500000 ms
+  DS-CTS transmissions: 0
+  Stage-2 RTS:          0
+
+--- AC_VO_LEGACY (0 STAs) ---
+  Offered load (this group): 0.000000 Mbps mean (0.000000 Mbps/STA while ON)
+  TX packets:           0
+  RX packets:           0
+  IP throughput:        0.000000 Mbps
+  Payload goodput:      0.000000 Mbps
+  PDR:                  0.000000 %
+  Packet loss rate:     0.000000 %
+  Mean delay:           nan ms
+  Mean jitter:          nan ms
+  MAC data attempts:    0
+  MAC retransmissions:  0
+  Delay p95/p99/p99.9:  nan / nan / nan ms
+  DS-CTS transmissions: 0
+  Stage-2 RTS:          0
+
+--- AC_VO_PEDCA (20 STAs) ---
+  Offered load (this group): 8.000000 Mbps mean (0.400000 Mbps/STA while ON)
+  TX packets:           29462
+  RX packets:           7358
+  IP throughput:        2.064164 Mbps
+  Payload goodput:      2.009225 Mbps
+  PDR:                  24.974543 %
+  Packet loss rate:     75.025457 %
+  Mean delay:           1.022806 ms
+  Mean jitter:          0.657408 ms
+  MAC data attempts:    33944
+  MAC retransmissions:  7685
+  Delay p95/p99/p99.9:  1.700000 / 3.600000 / 95.600000 ms
+  DS-CTS transmissions: 1310
+  Stage-2 RTS:          617
+
+Results written to: pjt2_results/trial1/poisson/raw/L8_D1_exp1_100pct_run1.csv
