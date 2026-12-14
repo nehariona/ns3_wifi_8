@@ -41,9 +41,9 @@ TRAFFIC_LIST="${TRAFFIC_LIST:-cbr poisson poissonBurst}"
 ADOPTION_LIST="${ADOPTION_LIST:-0 25 50 75 100}"      # % of VO STAs using P-EDCA
 N_VO=20; N_VI=4; N_BE=4; N_BK=4                       # 32 STAs, ratio 20:4:4:4
 LOAD_PER_AC="${LOAD_PER_AC:-8}"                      # Mbit/s per AC (fixed per-AC policy)
-SEEDS="${SEEDS:-1 2 3 4 5}"                           # RngSeed values
-RUNS="${RUNS:-1 2}"                                     # RngRun values per seed (1..RUNS)
-SIM_TIME="${SIM_TIME:-60}"
+SEEDS="${SEEDS:-1 2}"                           # RngSeed values
+RUNS="${RUNS:-1}"                                     # RngRun values per seed (1..RUNS)
+SIM_TIME="${SIM_TIME:-30}"
 WARMUP_TIME="${WARMUP_TIME:-5}"
 DRAIN_TIME="${DRAIN_TIME:-5}"
 JOBS="${JOBS:-8}"

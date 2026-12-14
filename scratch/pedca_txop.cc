@@ -211,10 +211,11 @@ main(int argc, char* argv[])
     NodeContainer ap(1), vo(nVo), be(nBe);
 
     WifiHelper wifi;
-    wifi.SetStandard(WIFI_STANDARD_80211ax);
+    wifi.SetStandard(WIFI_STANDARD_80211be);
+    Config::SetDefault("ns3::HeConfiguration::GuardInterval", TimeValue(NanoSeconds(800)));
     wifi.SetRemoteStationManager("ns3::ConstantRateWifiManager",
                                  "DataMode",
-                                 StringValue("HeMcs5"),
+                                 StringValue("EhtMcs13"),
                                  "ControlMode",
                                  StringValue("OfdmRate24Mbps"));
     YansWifiChannelHelper channel = YansWifiChannelHelper::Default();
